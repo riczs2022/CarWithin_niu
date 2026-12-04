@@ -1,0 +1,58 @@
+name: Build NIU IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - niu-ios-source.zip
+      - .github/workflows/niu-ipa.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: niu-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Verify and unpack NIU source
+        run: |
+          echo 'd118df8a7e278c06d656d3fec21a8affe3cf7c3ce596c01f1dc985c7e7ed5d33  niu-ios-source.zip' | shasum -a 256 -c -
+          unzip -q niu-ios-source.zip -d niu-build
+
+      - name: Test NIU heartbeat compatibility
+        working-directory: niu-build/CarWithin-NIU3-iOS
+        run: bash Tools/test_niu.sh
+
+      - name: Compile unsigned iOS device IPA
+        working-directory: niu-build/CarWithin-NIU3-iOS
+        run: bash Tools/build_unsigned_ipa.sh
+
+      - name: Upload IPA and verification result
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-NIU3-unsigned
+          path: |
+            niu-build/CarWithin-NIU3-iOS/build/unsigned/*.ipa
+            niu-build/CarWithin-NIU3-iOS/build/unsigned/*.validation.json
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-NIU3-build-log
+          path: niu-build/CarWithin-NIU3-iOS/build/unsigned/*.build.log
+          if-no-files-found: ignore
+          retention-days: 14
